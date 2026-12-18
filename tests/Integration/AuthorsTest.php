@@ -118,7 +118,7 @@ final class AuthorsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'post', 'page', 'venues' ), Authors::post_types() );
 
 		global $wp_meta_boxes;
-		do_action( 'add_meta_boxes', 'venues', get_post( $venue ) );
+		Admin::add_box();
 		$this->assertArrayHasKey( 'shakewell-authors', $wp_meta_boxes['venues']['side']['default'] );
 
 		Plugin::register_meta();
