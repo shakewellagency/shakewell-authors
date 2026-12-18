@@ -101,6 +101,34 @@ final class AuthorsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'B' ), wp_list_pluck( shakewell_get_authors( $post ), 'display_name' ) );
 	}
 
+	public function test_a_site_can_extend_the_box_to_pages_and_custom_types(): void {
+		register_post_type( 'venues', array( 'public' => true, 'supports' => array( 'title', 'author' ) ) );
+		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$ann   = self::factory()->user->create( array( 'display_name' => 'Ann' ) );
+		$page  = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$venue = self::factory()->post->create( array( 'post_type' => 'venues' ) );
+		wp_set_current_user( $admin );
+
+		// By default only posts have the box, so other types are not saved.
+		$this->assertSame( array( 'post' ), Authors::post_types() );
+		$this->submit( $page, array( "user:$ann" ) );
+		$this->assertSame( array(), get_post_meta( $page, Authors::META ) );
+
+		add_filter( 'shakewell_authors_post_types', static fn() => array( 'post', 'page', 'venues', 'missing' ) );
+		$this->assertSame( array( 'post', 'page', 'venues' ), Authors::post_types() );
+
+		global $wp_meta_boxes;
+		Admin::add_box();
+		$this->assertArrayHasKey( 'shakewell-authors', $wp_meta_boxes['venues']['side']['default'] );
+
+		Plugin::register_meta();
+		foreach ( array( $page, $venue ) as $id ) {
+			$this->submit( $id, array( "user:$ann" ) );
+			$this->assertSame( array( "user:$ann" ), get_post_meta( $id, Authors::META, true ) );
+		}
+		$this->assertSame( array( 'Ann' ), wp_list_pluck( shakewell_get_authors( $venue ), 'display_name' ) );
+	}
+
 	public function test_profiles_are_private(): void {
 		$prof = $this->profile( 'Pat' );
 		$type = get_post_type_object( Authors::PROFILE );
