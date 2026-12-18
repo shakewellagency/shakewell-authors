@@ -109,8 +109,8 @@ final class ImporterTest extends WP_UnitTestCase {
 		unregister_taxonomy( 'author' ); // The import must not need Co-Authors Plus to be active.
 		$counts = ( new Importer( 2 ) )->import();
 
-		$this->assertSame( array( 'Guest One', 'Ann Admin' ), $this->names( $this->posts[1] ) );
-		$this->assertSame( array( 'Ann Admin', 'Guest Three', 'Guest One' ), $this->names( $this->posts[2] ) );
+		$this->assertSame( array( 'Guest One', 'Guest Three' ), $this->names( $this->posts[1] ) );
+		$this->assertSame( array( 'Guest Three', 'Guest One' ), $this->names( $this->posts[2] ) );
 		$this->assertSame( array( 'Bob' ), $this->names( $this->posts[3] ) );
 		$this->assertSame( 'user', shakewell_get_authors( $this->posts[3] )[0]['type'] );
 		$this->assertSame( 'profile', shakewell_get_authors( $this->posts[1] )[0]['type'] );
@@ -144,18 +144,60 @@ final class ImporterTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_verify_is_clean_after_import_and_catches_a_difference(): void {
+	/**
+	 * What Co-Authors Plus shows for the three posts: a user's linked guest author stands in for the user.
+	 *
+	 * @return array<int,string[]>
+	 */
+	private function cap_snapshot(): array {
+		return array(
+			$this->posts[1] => array( 'Guest One', 'Guest Three' ),
+			$this->posts[2] => array( 'Guest Three', 'Guest One' ),
+			$this->posts[3] => array( 'Bob' ),
+		);
+	}
+
+	public function test_verify_compares_with_the_snapshot_and_catches_a_difference(): void {
 		( new Importer() )->import();
-		$ok = ( new Importer() )->verify();
+		$ok = ( new Importer() )->verify( $this->cap_snapshot() );
 		$this->assertSame( 3, $ok['checked'] );
 		$this->assertSame( array(), $ok['differences'] );
 
 		$refs = get_post_meta( $this->posts[2], Authors::META, true );
 		update_post_meta( $this->posts[2], Authors::META, array_reverse( $refs ) );
-		$bad = ( new Importer() )->verify();
+		$bad = ( new Importer() )->verify( $this->cap_snapshot() );
 		$this->assertCount( 1, $bad['differences'] );
 		$this->assertSame( $this->posts[2], $bad['differences'][0]['post_id'] );
-		$this->assertSame( array( 'Ann Admin', 'Guest Three', 'Guest One' ), $bad['differences'][0]['expected'] );
+		$this->assertSame( array( 'Guest Three', 'Guest One' ), $bad['differences'][0]['expected'] );
+	}
+
+	public function test_verify_reports_a_user_shown_where_co_authors_plus_shows_the_linked_guest(): void {
+		( new Importer() )->import();
+		update_post_meta( $this->posts[1], Authors::META, array( 'profile:' . shakewell_get_authors( $this->posts[1] )[0]['id'], 'user:' . get_user_by( 'login', 'ann' )->ID ) );
+		$bad = ( new Importer() )->verify( $this->cap_snapshot() );
+		$this->assertSame( array( $this->posts[1] ), wp_list_pluck( $bad['differences'], 'post_id' ) );
+	}
+
+	public function test_snapshot_reads_names_from_the_given_source(): void {
+		$names = ( new Importer() )->snapshot(
+			static fn( int $id ): array => array( (object) array( 'display_name' => 'X' . $id ) )
+		);
+		$this->assertSame( array( 'X' . $this->posts[1] ), $names[ $this->posts[1] ] );
+		$this->assertCount( 3, $names );
+	}
+
+	public function test_a_revision_in_the_id_range_does_not_change_its_parent(): void {
+		$rev = wp_insert_post(
+			array(
+				'post_type'   => 'revision',
+				'post_status' => 'inherit',
+				'post_parent' => $this->posts[3],
+				'post_title'  => 'rev',
+			)
+		);
+		wp_set_object_terms( $rev, array( 'cap-guest-one' ), 'author' );
+		( new Importer() )->import();
+		$this->assertSame( array( 'Bob' ), $this->names( $this->posts[3] ) );
 	}
 
 	public function test_import_does_not_touch_post_author_or_co_authors_plus_data(): void {

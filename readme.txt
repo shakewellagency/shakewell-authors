@@ -4,7 +4,7 @@ Tags: authors, multiple authors, byline, co-authors, guest authors
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.2.0
+Stable tag: 0.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,10 +54,11 @@ A listed author cannot change the list. With edit rights on, changing authors ne
 The import reads Co-Authors Plus data straight from the database, so it works even after Co-Authors Plus is deactivated. It never changes Co-Authors Plus data or `post_author`.
 
 1. Take a database backup.
-2. Run `wp shakewell-authors import-coauthors --dry-run` and read the counts.
-3. Run `wp shakewell-authors import-coauthors`. Guest authors become author profiles, authors that are WordPress users are referenced directly, and every post gets its list in the same order. A guest author mapped to a user is treated as that user when both have the same display name, otherwise it keeps its own profile so the name does not change.
-4. Run `wp shakewell-authors verify`. It compares every post's author names, in order, with Co-Authors Plus and lists any difference.
-5. Change your theme to call `shakewell_get_authors()` instead of `get_coauthors()`, then deactivate Co-Authors Plus.
+2. While Co-Authors Plus is still active, run `wp shakewell-authors export-snapshot snapshot.json`. It saves each post's author names as Co-Authors Plus itself reports them.
+3. Run `wp shakewell-authors import-coauthors --dry-run` and read the counts.
+4. Run `wp shakewell-authors import-coauthors`. Guest authors become author profiles, authors that are WordPress users are referenced directly, and every post gets its list in the same order. A guest author mapped to a user is treated as that user when both have the same display name, otherwise it keeps its own profile so the name does not change.
+5. Run `wp shakewell-authors verify snapshot.json`. It compares every post's author names, in order, with the snapshot and lists any difference.
+6. Change your theme to call `shakewell_get_authors()` instead of `get_coauthors()`, then deactivate Co-Authors Plus.
 
 The import can be run again: profiles are reused and each post's list is rewritten from Co-Authors Plus, so run it before editors start using this plugin's box. `--batch=<n>` sets how many posts are read per query.
 
@@ -99,6 +100,11 @@ No. The author list is not exposed there.
 Please do not open a public issue. Follow SECURITY.md in the plugin's repository.
 
 == Changelog ==
+
+= 0.2.1 =
+* Import follows Co-Authors Plus for a user who has a linked guest author: the guest author is kept, as Co-Authors Plus shows it.
+* verify now compares against a snapshot taken from Co-Authors Plus itself (new export-snapshot command), not against the import's own logic.
+* Import no longer reads author terms of revisions that sit between two posts.
 
 = 0.2.0 =
 * Optional edit rights for listed authors, matching Co-Authors Plus, off by default. With it on, only users with the post type's edit others capability can change the author list.
