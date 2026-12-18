@@ -47,14 +47,46 @@ final class Cli {
 	}
 
 	/**
-	 * Checks every post's author names, in order, against Co-Authors Plus. Exits with an error on any difference.
+	 * Saves each post's author names as Co-Authors Plus itself reports them. Run while Co-Authors Plus is active, before importing.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <file>
+	 * : JSON file to write.
+	 *
+	 * @subcommand export-snapshot
+	 *
+	 * @param array $args       Positional args.
+	 * @param array $assoc_args Flags.
+	 */
+	public function export_snapshot( $args, $assoc_args ): void {
+		unset( $assoc_args );
+		if ( ! function_exists( 'get_coauthors' ) ) {
+			\WP_CLI::error( 'Co-Authors Plus must be active to export a snapshot.' );
+		}
+		$snapshot = ( new Importer() )->snapshot();
+		file_put_contents( $args[0], wp_json_encode( $snapshot ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		\WP_CLI::success( sprintf( 'Saved %d posts to %s.', count( $snapshot ), $args[0] ) );
+	}
+
+	/**
+	 * Checks every snapshot post's author names, in order, against this plugin's. Exits with an error on any difference.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <file>
+	 * : Snapshot from export-snapshot.
 	 *
 	 * @param array $args       Positional args.
 	 * @param array $assoc_args Flags.
 	 */
 	public function verify( $args, $assoc_args ): void {
-		unset( $args, $assoc_args );
-		$result = ( new Importer() )->verify();
+		unset( $assoc_args );
+		$snapshot = is_readable( $args[0] ) ? json_decode( (string) file_get_contents( $args[0] ), true ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( ! is_array( $snapshot ) ) {
+			\WP_CLI::error( 'Cannot read the snapshot file.' );
+		}
+		$result = ( new Importer() )->verify( $snapshot );
 		foreach ( $result['differences'] as $diff ) {
 			\WP_CLI::log( sprintf( 'Post %d: expected [%s] got [%s]', $diff['post_id'], implode( ' | ', $diff['expected'] ), implode( ' | ', $diff['actual'] ) ) );
 		}
